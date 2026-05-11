@@ -1,0 +1,10 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.0.3, pluggy-1.6.0 -- /home/yaakov/Desktop/shopbot/venv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/yaakov/Desktop/shopbot
+collecting ... collected 4 items                                                              
+tests/test_e2e.py::test_full_e2e_checkout_flow PASSED                    [ 25%]
+tests/test_models.py::test_product_normalization PASSED                  [ 50%]
+tests/test_models.py::test_cart_total_price PASSED                       [ 75%]
+tests/test_models.py::test_selection_policy PASSED                       [100%]
+============================== 4 passed in 28.01s ==============================

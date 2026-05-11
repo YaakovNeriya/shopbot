@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ShopBot Automation</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 900px; margin: 0 auto; padding: 20px; background-color: #f4f4f9;}
+        .screen { display: none; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); margin-top: 20px;}
+        .active { display: block; }
+        h1 { color: #333; }
+        h2 { border-bottom: 2px solid #333; padding-bottom: 10px; margin-top: 0;}
+        button { background-color: #28a745; color: white; border: none; padding: 10px 15px; border-radius: 4px; cursor: pointer; font-size: 16px;}
+        button:hover { background-color: #218838; }
+        button:disabled { background-color: #999; cursor: not-allowed; }
+        input[type="text"], input[type="number"] { padding: 10px; width: calc(100% - 22px); margin-bottom: 15px; border: 1px solid #ccc; border-radius: 4px; font-size: 14px;}
+        .input-row { display: flex; gap: 15px; }
+        .input-row > div { flex: 1; }
+        .input-row label { display: block; font-weight: bold; margin-bottom: 5px; color: #555; }
+
+        #logArea { background-color: #1e1e1e; color: #00ff00; font-family: monospace; padding: 10px; height: 250px; overflow-y: scroll; border-radius: 4px; white-space: pre-wrap; font-size: 13px;}
+
+        /* Steps tracker */
+        .steps-tracker { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 15px; }
+        .step-badge { padding: 6px 12px; border-radius: 20px; font-size: 13px; font-weight: bold; background: #e9ecef; color: #666; transition: all 0.3s ease; }
+        .step-badge.active { background: #ffc107; color: #333; }
+        .step-badge.done { background: #28a745; color: white; }
+        .step-badge.error { background: #dc3545; color: white; }
+
+        /* Error banner */
+        .error-banner { background: #f8d7da; color: #721c24; padding: 12px; border-radius: 4px; border: 1px solid #f5c6cb; margin-top: 10px; display: none; }
+        .validation-error { color: #dc3545; font-size: 13px; margin-top: -10px; margin-bottom: 10px; display: none; }
+
+        /* Product cards */
+        .products-grid { display: flex; flex-wrap: wrap; gap: 20px; margin-top: 20px; }
+        .product-card { border: 1px solid #ddd; padding: 15px; border-radius: 8px; width: 200px; text-align: center; background: #fff; transition: all 0.3s ease; position: relative;}
+        .product-card:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.15); transform: translateY(-2px); }
+        .product-card img { max-width: 100%; height: 150px; object-fit: contain; margin-bottom: 10px; }
+        .product-price { font-weight: bold; color: #e44d26; font-size: 18px; margin: 10px 0;}
+        .product-card.selected { border: 3px solid #28a745; background: #f0fff0; }
+        .selected-badge { position: absolute; top: -10px; right: -10px; background: #28a745; color: white; border-radius: 50%; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; font-size: 16px; display: none;}
+        .product-card.selected .selected-badge { display: flex; }
+
+        /* Checkout details */
+        .checkout-detail { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #eee; }
+        .checkout-detail:last-child { border-bottom: none; }
+        .checkout-label { color: #666; font-weight: bold; }
+        .checkout-value { color: #333; }
+    </style>
+</head>
+<body>
+
+    <h1>🤖 ShopBot Automation Controller</h1>
+
+    <!-- Screen 1: Search -->
+    <div id="searchScreen" class="screen active">
+        <h2>1. Search</h2>
+        <p>Enter a product name and optional filters to trigger the Playwright automation.</p>
+
+        <div class="input-row">
+            <div>
+                <label for="searchInput">Search Query</label>
+                <input type="text" id="searchInput" value="Pliers" placeholder="Enter search query...">
+                <div id="queryError" class="validation-error">⚠️ Please enter a search query.</div>
+            </div>
+            <div>
+                <label for="maxPrice">Max Price ($) <span style="color:#999; font-weight:normal;">(optional)</span></label>
+                <input type="number" id="maxPrice" placeholder="e.g. 50" min="0" step="0.01">
+                <div id="priceError" class="validation-error">⚠️ Price must be a positive number.</div>
+            </div>
+        </div>
+
+        <div style="margin-bottom: 15px;">
+            <input type="checkbox" id="debugMode">
+            <label for="debugMode" style="font-weight: bold; cursor: pointer;">Run in Debug Mode (Show Browser)</label>
+        </div>
+
+        <button id="startBtn" onclick="startAutomation()">🚀 Start Automation</button>
+    </div>
+
+    <!-- Screen 2: Status / Trace -->
+    <div id="statusScreen" class="screen">
+        <h2>2. Automation Status (Trace)</h2>
+
+        <div class="steps-tracker" id="stepsTracker">
+            <span class="step-badge" data-step="2">📡 Navigate</span>
+            <span class="step-badge" data-step="3">🔍 Search</span>
+            <span class="step-badge" data-step="4">📦 Extract</span>
+            <span class="step-badge" data-step="5">🛒 Add to Cart</span>
+            <span class="step-badge" data-step="6">💳 Checkout</span>
+            <span class="step-badge" data-step="7">📸 Screenshot</span>
+        </div>
+
+        <div id="errorBanner" class="error-banner"></div>
+        <div id="logArea"></div>
+    </div>
+
+    <!-- Screen 3: Results -->
+    <div id="resultsScreen" class="screen">
+        <h2>3. Scraped Products</h2>
+        <p>These products were successfully extracted from the DOM. The cheapest product was automatically selected by the bot.</p>
+        <div id="productsContainer" class="products-grid"></div>
+        <br>
+        <button onclick="showCheckoutScreen()">📋 View Checkout Summary</button>
+    </div>
+
+    <!-- Screen 4: Checkout -->
+    <div id="checkoutScreen" class="screen">
+        <h2>4. Checkout Complete</h2>
+        <div style="background: #d4edda; color: #155724; padding: 15px; border-radius: 4px; border: 1px solid #c3e6cb; margin-bottom: 20px;">
+            <strong>✅ Success!</strong> The automation completed the full checkout flow.
+        </div>
+
+        <h3>Order Details</h3>
+        <div id="checkoutDetails" style="background: #f8f9fa; padding: 15px; border-radius: 4px;">
+            <!-- Populated by JS -->
+        </div>
+
+        <br>
+        <button onclick="location.reload()" style="background-color: #007bff;">🔄 Start New Run</button>
+    </div>
+
+    <script>
+        let currentRequestId = "";
+        let selectedProductData = null;
+        let allProducts = [];
+        let currentActiveStep = 0;
+
+        function clearValidation() {
+            document.getElementById('queryError').style.display = 'none';
+            document.getElementById('priceError').style.display = 'none';
+        }
+
+        async function startAutomation() {
+            clearValidation();
+            const query = document.getElementById('searchInput').value;
+            const maxPriceStr = document.getElementById('maxPrice').value;
+            const isDebug = document.getElementById('debugMode').checked;
+            const logArea = document.getElementById('logArea');
+
+            // Client-side validation
+            if (!query.trim()) {
+                document.getElementById('queryError').style.display = 'block';
+                return;
+            }
+            if (maxPriceStr && (isNaN(maxPriceStr) || parseFloat(maxPriceStr) <= 0)) {
+                document.getElementById('priceError').style.display = 'block';
+                return;
+            }
+
+            logArea.innerHTML = '';
+            resetSteps();
+            document.getElementById('errorBanner').style.display = 'none';
+
+            document.getElementById('searchScreen').classList.remove('active');
+            document.getElementById('statusScreen').classList.add('active');
+
+            const body = { query: query, headless: !isDebug };
+            if (maxPriceStr) body.max_price = parseFloat(maxPriceStr);
+
+            try {
+                const response = await fetch('/api/search', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+
+                const data = await response.json();
+
+                if (data.status === 'success') {
+                    currentRequestId = data.request_id;
+                    connectToSSE(currentRequestId);
+                } else {
+                    showError(data.message || 'Error starting automation.');
+                }
+            } catch (error) {
+                showError(`Connection error: ${error}`);
+            }
+        }
+
+        function resetSteps() {
+            document.querySelectorAll('.step-badge').forEach(b => {
+                b.classList.remove('active', 'done', 'error');
+            });
+            currentActiveStep = 0;
+        }
+
+        function updateStep(stepNum, status) {
+            const badge = document.querySelector(`.step-badge[data-step="${stepNum}"]`);
+            if (!badge) return;
+
+            if (status === 'active') {
+                // Mark previous steps as done
+                document.querySelectorAll('.step-badge').forEach(b => {
+                    const s = parseInt(b.dataset.step);
+                    if (s < stepNum && !b.classList.contains('error')) {
+                        b.classList.remove('active');
+                        b.classList.add('done');
+                    }
+                });
+                badge.classList.add('active');
+                currentActiveStep = stepNum;
+            } else if (status === 'done') {
+                badge.classList.remove('active');
+                badge.classList.add('done');
+            } else if (status === 'error') {
+                badge.classList.remove('active');
+                badge.classList.add('error');
+            }
+        }
+
+        function showError(message) {
+            const banner = document.getElementById('errorBanner');
+            banner.textContent = '❌ ' + message;
+            banner.style.display = 'block';
+            if (currentActiveStep > 0) {
+                updateStep(currentActiveStep, 'error');
+            }
+        }
+
+        function connectToSSE(requestId) {
+            const logArea = document.getElementById('logArea');
+            const eventSource = new EventSource(`/api/status/${requestId}`);
+            let hasError = false;
+
+            eventSource.onmessage = function(event) {
+                if (event.data === "DONE") {
+                    eventSource.close();
+
+                    if (hasError) {
+                        // Stay on status screen — show retry button
+                        logArea.innerHTML += `\n<span style="color:#ff6b6b"><strong>--- AUTOMATION FAILED ---</strong></span>\n`;
+                        document.getElementById('errorBanner').innerHTML += 
+                            ' <button onclick="location.reload()" style="margin-left:10px;font-size:13px;padding:5px 10px;background:#dc3545;">🔄 Try Again</button>';
+                    } else {
+                        // Mark all remaining active steps as done
+                        document.querySelectorAll('.step-badge.active').forEach(b => {
+                            b.classList.remove('active');
+                            b.classList.add('done');
+                        });
+                        logArea.innerHTML += `\n<strong>--- AUTOMATION COMPLETED ---</strong>\n`;
+
+                        setTimeout(() => {
+                            document.getElementById('statusScreen').classList.remove('active');
+                            document.getElementById('resultsScreen').classList.add('active');
+                            fetchResults(requestId);
+                        }, 1500);
+                    }
+
+                } else {
+                    // Parse step info from log message
+                    const stepMatch = event.data.match(/Step (\d+):/);
+                    if (stepMatch) {
+                        updateStep(parseInt(stepMatch[1]), 'active');
+                    }
+                    const completedMatch = event.data.match(/Step (\d+) completed/);
+                    if (completedMatch) {
+                        updateStep(parseInt(completedMatch[1]), 'done');
+                    }
+
+                    // Check for errors
+                    if (event.data.includes('Error:') || event.data.includes('ERROR:')) {
+                        hasError = true;
+                        logArea.innerHTML += `<span style="color:#ff6b6b">${event.data}</span>\n`;
+                        showError(event.data.split('Error:').pop().trim() || event.data.split('ERROR:').pop().trim());
+                    } else {
+                        logArea.innerHTML += event.data + '\n';
+                    }
+                    logArea.scrollTop = logArea.scrollHeight;
+                }
+            };
+        }
+
+        async function fetchResults(requestId) {
+            const container = document.getElementById('productsContainer');
+            container.innerHTML = "<em>Loading results from server...</em>";
+
+            try {
+                const response = await fetch(`/api/results/${requestId}`);
+                const data = await response.json();
+
+                if (data.products && data.products.length > 0) {
+                    allProducts = data.products;
+                    // Find the cheapest product
+                    const cheapest = data.products.reduce((min, p) => p.price < min.price ? p : min, data.products[0]);
+                    selectedProductData = cheapest;
+
+                    container.innerHTML = "";
+                    data.products.forEach(p => {
+                        const isCheapest = (p.id === cheapest.id);
+                        container.innerHTML += `
+                            <div class="product-card ${isCheapest ? 'selected' : ''}">
+                                <div class="selected-badge">✓</div>
+                                <img src="${p.image_url || 'https://via.placeholder.com/150'}" alt="${p.title}">
+                                <h4>${p.title}</h4>
+                                <div class="product-price">${p.currency}${p.price.toFixed(2)}</div>
+                                ${isCheapest
+                                    ? '<button style="width:100%; font-size:14px; background:#28a745;">✅ Purchased</button>'
+                                    : '<button style="width:100%; font-size:14px; opacity:0.6;" disabled>Not Selected</button>'}
+                            </div>
+                        `;
+                    });
+                } else {
+                    container.innerHTML = "<p>No products found during the run.</p>";
+                }
+            } catch (error) {
+                container.innerHTML = `<span style="color:red">Error fetching results: ${error}</span>`;
+            }
+        }
+
+        function showCheckoutScreen() {
+            document.getElementById('resultsScreen').classList.remove('active');
+            document.getElementById('checkoutScreen').classList.add('active');
+
+            const details = document.getElementById('checkoutDetails');
+            if (selectedProductData) {
+                details.innerHTML = `
+                    <div class="checkout-detail">
+                        <span class="checkout-label">Product</span>
+                        <span class="checkout-value">${selectedProductData.title}</span>
+                    </div>
+                    <div class="checkout-detail">
+                        <span class="checkout-label">Price</span>
+                        <span class="checkout-value">${selectedProductData.currency}${selectedProductData.price.toFixed(2)}</span>
+                    </div>
+                    <div class="checkout-detail">
+                        <span class="checkout-label">Selection Policy</span>
+                        <span class="checkout-value">CHEAPEST</span>
+                    </div>
+                    <div class="checkout-detail">
+                        <span class="checkout-label">Request ID</span>
+                        <span class="checkout-value" style="font-family:monospace; font-size:12px;">${currentRequestId}</span>
+                    </div>
+                    <div class="checkout-detail">
+                        <span class="checkout-label">Products Scraped</span>
+                        <span class="checkout-value">${allProducts.length}</span>
+                    </div>
+                    <div class="checkout-detail">
+                        <span class="checkout-label">Proof Screenshot</span>
+                        <span class="checkout-value">proof_of_checkout/proof_${currentRequestId}.png</span>
+                    </div>
+                `;
+            } else {
+                details.innerHTML = '<p>No product data available.</p>';
+            }
+        }
+    </script>
+</body>
+</html>
